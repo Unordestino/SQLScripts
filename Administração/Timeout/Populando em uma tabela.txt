@@ -1,0 +1,97 @@
+Considerando que o trace está gravando em:
+
+K:\Traces\timeout\timeout.trc.trc
+
+e que você quer importar periodicamente para uma tabela histórica sem duplicar registros, eu faria da seguinte forma.
+
+1. Criar a tabela
+
+Crie a tabela com a mesma estrutura do trace:
+
+SELECT TOP (0) *
+INTO dbo.Hist_Timeout
+FROM fn_trace_gettable(
+    'K:\Traces\timeout\timeout.trc.trc',
+    1
+);
+ 
+2. Criar um índice para ajudar na validação de duplicidade
+CREATE INDEX IX_Hist_Timeout_Evento
+ON dbo.Hist_Timeout
+(
+    StartTime,
+    EventClass,
+    SPID
+);
+3. Popular a tabela pela primeira vez
+INSERT INTO dbo.Hist_Timeout
+SELECT *
+FROM fn_trace_gettable(
+    'K:\Traces\timeout\timeout.trc.trc',
+    1
+);
+ 
+4. Popular novamente sem repetir registros
+
+Execute este comando sempre que desejar carregar novos eventos:
+
+INSERT INTO dbo.Hist_Timeout
+SELECT T.*
+FROM fn_trace_gettable(
+    'K:\Traces\timeout\timeout.trc.trc',
+    1
+) AS T
+WHERE NOT EXISTS
+(
+    SELECT 1
+    FROM dbo.Hist_Timeout H
+    WHERE H.StartTime = T.StartTime
+      AND H.EventClass = T.EventClass
+      AND H.SPID = T.SPID
+);
+5. Verificar quantos registros já existem
+SELECT COUNT(*) AS TotalRegistros
+FROM dbo.Hist_Timeout;
+6. Consultar os últimos timeouts
+SELECT TOP (100)
+       StartTime,
+       EndTime,
+       Duration / 1000.0 AS DurationMs,
+       CPU,
+       Reads,
+       Writes,
+       HostName,
+       LoginName,
+       ApplicationName,
+       SPID,
+       TextData
+FROM dbo.Hist_Timeout
+ORDER BY StartTime DESC;
+7. Descobrir quais eventos o trace está capturando
+SELECT DISTINCT
+       H.EventClass,
+       T.name
+FROM dbo.Hist_Timeout H
+JOIN sys.trace_events T
+    ON H.EventClass = T.trace_event_id
+ORDER BY H.EventClass;
+8. Se o trace for somente para timeout (Attention)
+
+Normalmente o evento de timeout é:
+
+EventClass = 16
+Attention
+
+Para consultar apenas esses eventos:
+
+SELECT
+       StartTime,
+       HostName,
+       LoginName,
+       ApplicationName,
+       SPID,
+       Duration / 1000.0 AS DurationMs,
+       TextData
+FROM dbo.Hist_Timeout
+WHERE EventClass = 16
+ORDER BY StartTime DESC;
