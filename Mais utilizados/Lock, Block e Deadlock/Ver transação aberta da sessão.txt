@@ -1,0 +1,13 @@
+
+SELECT
+    s.session_id,
+    s.status,
+    s.open_transaction_count,
+    at.name, --Verifica que tipo de de transação está segurando
+    at.transaction_begin_time
+FROM sys.dm_exec_sessions s
+INNER JOIN sys.dm_tran_session_transactions st
+    ON s.session_id = st.session_id
+INNER JOIN sys.dm_tran_active_transactions at
+    ON st.transaction_id = at.transaction_id
+WHERE s.session_id = 79;
